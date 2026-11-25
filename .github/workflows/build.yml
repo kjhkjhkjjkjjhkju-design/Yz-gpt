@@ -62,6 +62,7 @@ jobs:
               <uses-feature android:name="android.hardware.microphone" android:required="false"/>
               <queries>
                   <intent><action android:name="android.speech.RecognitionService"/></intent>
+                  <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
               </queries>
               <application
                   android:label="Yapay Zeka Panel"
@@ -114,7 +115,6 @@ jobs:
           import android.speech.SpeechRecognizer;
           import android.view.Gravity;
           import android.view.KeyEvent;
-          import android.view.MotionEvent;
           import android.view.View;
           import android.webkit.CookieManager;
           import android.webkit.WebSettings;
@@ -126,8 +126,11 @@ jobs:
           import android.widget.LinearLayout;
           import android.widget.TextView;
           import android.widget.Toast;
+          import android.speech.tts.TextToSpeech;
           import java.util.ArrayList;
+          import java.util.Locale;
           import org.json.JSONObject;
+          import org.json.JSONTokener;
 
           public class MainActivity extends Activity {
               static final String[] U = {"https://www.google.com/search?udm=50", "https://duck.ai/"};
@@ -138,17 +141,98 @@ jobs:
               WebView web;
               FrameLayout home, webBox;
               LinearLayout app, bar;
-              View cursor;
               SpeechRecognizer sr;
               AlertDialog listen;
               int cur = 0;
-              boolean cm = false, autoMode = false, gStarted = false, clr = false;
-              float cx, cy;
+              boolean autoMode = false, gStarted = false, clr = false;
               int pw;
+              long lastScroll = 0;
+              TextToSpeech tts;
+              boolean ttsOk = false;
+              int ttsGen = 0;
               SharedPreferences pf;
               FrameLayout sett;
               View setBtn;
-              TextView[] rw = new TextView[3];
+              TextView[] rw = new TextView[4];
+              static final String[] TN = {"Kapalı", "Açık"};
+              static final String LIB = "var NRM=function(s){return (s||'').toLowerCase().replace(/[^a-z0-9çğıöşüâîû]/g,'');};\n"
+                      + "var SEL=function(){var S=['[data-activeresponse=\"true\"]','[data-message-author-role=\"assistant\"]'];for(var i=0;i<S.length;i++){var n=document.querySelectorAll(S[i]);if(n.length)return n[n.length-1];}return null;};\n"
+                      + "var BLK=function(root,B,nq){\n"
+                      + "var BLOCK={P:1,LI:1,H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,BLOCKQUOTE:1,TD:1,TH:1,PRE:1,DD:1,DT:1};\n"
+                      + "var INL={SPAN:1,B:1,STRONG:1,I:1,EM:1,CODE:1,MARK:1,U:1,SMALL:1,S:1,DEL:1,INS:1,CITE:1,Q:1,TIME:1,FONT:1};\n"
+                      + "var BAD={A:1,BUTTON:1,NAV:1,HEADER:1,FOOTER:1,ASIDE:1,FORM:1,TEXTAREA:1,INPUT:1,SELECT:1,LABEL:1,SCRIPT:1,STYLE:1,NOSCRIPT:1,SVG:1,IFRAME:1,SUMMARY:1,TEMPLATE:1,OPTION:1,SUP:1};\n"
+                      + "var ROLE=' navigation complementary button link banner contentinfo menu toolbar tablist search ';\n"
+                      + "var RX=/(source|citation|kaynak|footnote|related|suggest|follow-?up|feedback|disclaimer|reference)/i;\n"
+                      + "var IGN=/^(kaynaklar|sources|kopyala|copy|paylaş|share|daha fazla göster|show more|show all|tümünü göster|kopyalandı|copied)\\W*$/i;\n"
+                      + "var DIS=/(mistakes|hata yap|inaccurate|yanlış bilgi|double-check|çift kontrol)/i;\n"
+                      + "var STAT=/^(searching|looking|thinking|analy[sz]ing|generating|working|aranıyor|araştırılıyor|düşünüyor|analiz ediliyor|oluşturuluyor|yanıt hazırlanıyor)(\\W.{0,70})?$/i;\n"
+                      + "var cache=new Map();\n"
+                      + "var bad=function(p){\n"
+                      + "var chain=[],e=p,r=false;\n"
+                      + "while(e&&e.nodeType===1){\n"
+                      + "if(cache.has(e)){r=cache.get(e);break;}\n"
+                      + "chain.push(e);\n"
+                      + "var tg=e.tagName.toUpperCase();\n"
+                      + "var rl=e.getAttribute('role');\n"
+                      + "if(BAD[tg]||e.getAttribute('aria-hidden')==='true'||e.hidden||(rl&&ROLE.indexOf(' '+rl+' ')>=0)||RX.test((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('data-testid')||''))){r=true;break;}\n"
+                      + "if(e===root)break;\n"
+                      + "e=e.parentNode;\n"
+                      + "}\n"
+                      + "for(var i=0;i<chain.length;i++)cache.set(chain[i],r);\n"
+                      + "return r;\n"
+                      + "};\n"
+                      + "var tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null,false);\n"
+                      + "var blocks=[],idx=new Map(),n;\n"
+                      + "while((n=tw.nextNode())){\n"
+                      + "var tx=n.nodeValue;\n"
+                      + "if(!tx||!/\\S/.test(tx))continue;\n"
+                      + "var p=n.parentNode;\n"
+                      + "if(!p||p.nodeType!==1||bad(p))continue;\n"
+                      + "var b=p;\n"
+                      + "while(b!==root&&INL[b.tagName.toUpperCase()]&&b.parentNode&&b.parentNode.nodeType===1)b=b.parentNode;\n"
+                      + "var k=idx.get(b);\n"
+                      + "if(k===undefined){\n"
+                      + "var rg=document.createRange();rg.selectNodeContents(n);\n"
+                      + "if(rg.getClientRects().length===0){idx.set(b,-1);continue;}\n"
+                      + "k=blocks.length;idx.set(b,k);blocks.push({e:b,t:''});\n"
+                      + "}\n"
+                      + "if(k<0)continue;\n"
+                      + "blocks[k].t+=tx;\n"
+                      + "}\n"
+                      + "var res=[];\n"
+                      + "for(var j=0;j<blocks.length;j++){\n"
+                      + "var t=blocks[j].t.replace(/\\s+/g,' ').trim();\n"
+                      + "if(!t)continue;\n"
+                      + "var sem=BLOCK[blocks[j].e.tagName.toUpperCase()];\n"
+                      + "if(!sem&&t.split(' ').length<3)continue;\n"
+                      + "if(IGN.test(t)||(t.length<150&&DIS.test(t)))continue;\n"
+                      + "if(STAT.test(t)&&(/(\\.\\.\\.|…)$/.test(t)||!/[.!?]$/.test(t)))continue;\n"
+                      + "if(B[t])continue;\n"
+                      + "var nt=NRM(t);\n"
+                      + "if(!nt)continue;\n"
+                      + "if(nq&&(nt===nq||(nt.length>=Math.min(nq.length,12)&&nq.indexOf(nt)>=0)||(nq.length>=12&&nt.indexOf(nq)>=0&&nt.length<=nq.length+40)))continue;\n"
+                      + "res.push(t);\n"
+                      + "}\n"
+                      + "return res;\n"
+                      + "};\n";
+              static final String CAP = "(function(){try{\n" + LIB
+                      + "var el=SEL();\n"
+                      + "sessionStorage.setItem('__tbs',el?(el.innerText||''):'');\n"
+                      + "sessionStorage.setItem('__tb',JSON.stringify(BLK(document.body,{},'')));\n"
+                      + "}catch(e){}})()";
+              static final String POLL = "(function(q,ub){\n"
+                      + "if(!ub&&location.href.indexOf('q=')<0)return '';\n"
+                      + LIB
+                      + "var root=document.body,B={};\n"
+                      + "var el=SEL();\n"
+                      + "if(ub){try{\n"
+                      + "JSON.parse(sessionStorage.getItem('__tb')||'[]').forEach(function(s){B[s]=1;});\n"
+                      + "if(el&&(el.innerText||'')===sessionStorage.getItem('__tbs'))return '';\n"
+                      + "}catch(e){}}\n"
+                      + "if(el)root=el;\n"
+                      + "return BLK(root,B,NRM(q)).join('\\n');\n"
+                      + "})(\n";
+    
               static final String[] SN = {"Ana ekran", "Google AI Modu", "Duck.ai"};
               static final String[] BN = {"Ana ekrana dön", "Uygulamadan çık"};
               static final String[] WN = {"Ekranın 2/3'ü", "Tam ekran"};
@@ -196,6 +280,7 @@ jobs:
               protected void onCreate(Bundle s) {
                   super.onCreate(s);
                   pf = getSharedPreferences("a", 0);
+                  initTts(null);
                   DisplayMetrics m0 = getResources().getDisplayMetrics();
                   pw = pf.getInt("fw", 0) == 1 ? m0.widthPixels : m0.widthPixels * 2 / 3;
                   getWindow().setLayout(pw, -1);
@@ -259,9 +344,9 @@ jobs:
                   bar.setOrientation(LinearLayout.VERTICAL);
                   bar.setGravity(Gravity.CENTER);
                   bar.setBackgroundColor(0xFF1C1C22);
-                  int[] I = {R.drawable.ic_home, R.drawable.ic_up, R.drawable.ic_mic, R.drawable.ic_kb, R.drawable.ic_down};
-                  Runnable[] A = {() -> showHome(), () -> scroll(-1, 0.7f), () -> mic(true), () -> ask(""), () -> scroll(1, 0.7f)};
-                  for (int i = 0; i < 5; i++) {
+                  int[] I = {R.drawable.ic_home, R.drawable.ic_mic, R.drawable.ic_kb};
+                  Runnable[] A = {() -> showHome(), () -> mic(true), () -> ask("")};
+                  for (int i = 0; i < 3; i++) {
                       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(70), dp(60));
                       p.setMargins(0, dp(6), 0, dp(6));
                       bar.addView(ibtn(I[i], A[i]), p);
@@ -269,15 +354,27 @@ jobs:
                   app.addView(bar, new LinearLayout.LayoutParams(dp(90), -1));
 
                   webBox = new FrameLayout(this);
-                  webBox.setFocusable(false);
-                  cursor = new View(this);
-                  GradientDrawable g = new GradientDrawable();
-                  g.setShape(GradientDrawable.OVAL);
-                  g.setColor(0xCCFFFFFF);
-                  g.setStroke(dp(3), 0xFF3B82F6);
-                  cursor.setBackground(g);
-                  cursor.setVisibility(View.GONE);
-                  webBox.addView(cursor, new FrameLayout.LayoutParams(dp(24), dp(24)));
+                  webBox.setId(View.generateViewId());
+                  webBox.setFocusable(true);
+                  webBox.setDescendantFocusability(FrameLayout.FOCUS_BLOCK_DESCENDANTS);
+                  final GradientDrawable fr = new GradientDrawable();
+                  fr.setColor(Color.TRANSPARENT);
+                  fr.setStroke(dp(4), 0xFF3B82F6);
+                  webBox.setOnFocusChangeListener((v, h) -> webBox.setForeground(h ? fr : null));
+                  webBox.setOnKeyListener((v, kc, ev) -> {
+                      if (kc != KeyEvent.KEYCODE_DPAD_UP && kc != KeyEvent.KEYCODE_DPAD_DOWN) return false;
+                      if (ev.getAction() == KeyEvent.ACTION_DOWN) {
+                          long now = SystemClock.uptimeMillis();
+                          if (ev.getRepeatCount() == 0 || now - lastScroll > 250) {
+                              lastScroll = now;
+                              scroll(kc == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1, 0.7f);
+                          }
+                      }
+                      return true;
+                  });
+                  bar.getChildAt(1).setId(View.generateViewId());
+                  webBox.setNextFocusLeftId(bar.getChildAt(1).getId());
+                  for (int i = 0; i < 3; i++) bar.getChildAt(i).setNextFocusRightId(webBox.getId());
                   app.addView(webBox, new LinearLayout.LayoutParams(0, -1, 1));
                   root.addView(app, new FrameLayout.LayoutParams(-1, -1));
                   sett = new FrameLayout(this);
@@ -294,7 +391,7 @@ jobs:
                   LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
                   stp.bottomMargin = dp(20);
                   sc.addView(stt, stp);
-                  for (int i = 0; i < 3; i++) {
+                  for (int i = 0; i < 4; i++) {
                       final int k = i;
                       rw[i] = btn("", 20, () -> tog(k));
                       LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(520), dp(64));
@@ -394,6 +491,7 @@ jobs:
               @Override
               protected void onPause() {
                   super.onPause();
+                  stopTts();
                   if (web != null) {
                       web.onPause();
                       web.pauseTimers();
@@ -416,6 +514,8 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  stopTts();
+                  if (tts != null) { tts.shutdown(); tts = null; }
                   if (web != null) {
                       webBox.removeView(web);
                       web.destroy();
@@ -437,15 +537,13 @@ jobs:
                   initWeb();
                   cur = k;
                   gStarted = false;
-                  cm = false;
-                  cursor.setVisibility(View.GONE);
                   home.setVisibility(View.GONE);
                   app.setVisibility(View.VISIBLE);
                   web.onResume();
                   web.resumeTimers();
                   clr = true;
                   web.loadUrl(U[k]);
-                  bar.getChildAt(2).requestFocus();
+                  bar.getChildAt(1).requestFocus();
               }
 
               void showHome() {
@@ -454,8 +552,7 @@ jobs:
                       web.onPause();
                       web.pauseTimers();
                   }
-                  cm = false;
-                  cursor.setVisibility(View.GONE);
+                  stopTts();
                   app.setVisibility(View.GONE);
                   home.setVisibility(View.VISIBLE);
                   home.requestFocus();
@@ -474,12 +571,13 @@ jobs:
               }
 
               void tog(int i) {
-                  String[] k = {"st", "bk", "fw"};
-                  int[] m = {3, 2, 2};
+                  String[] k = {"st", "bk", "fw", "tts"};
+                  int[] m = {3, 2, 2, 2};
                   SharedPreferences.Editor ed = pf.edit();
                   ed.putInt(k[i], (pf.getInt(k[i], 0) + 1) % m[i]);
                   if (i == 2) ed.putInt("rs", 1);
                   ed.apply();
+                  if (i == 3 && pf.getInt("tts", 0) == 0) stopTts();
                   if (i == 2) { recreate(); return; }
                   refresh();
               }
@@ -488,6 +586,7 @@ jobs:
                   rw[0].setText("Açılışta başlat:  " + SN[pf.getInt("st", 0)]);
                   rw[1].setText("Modelde geri tuşu:  " + BN[pf.getInt("bk", 0)]);
                   rw[2].setText("Pencere boyutu:  " + WN[pf.getInt("fw", 0)]);
+                  rw[3].setText("Sesli okuma (yapay zeka yanıtları):  " + TN[pf.getInt("tts", 0)]);
               }
 
               @Override
@@ -497,70 +596,6 @@ jobs:
                       if (pf.getInt("bk", 0) == 1) { finish(); return; }
                       if (web.canGoBack()) web.goBack(); else showHome();
                   } else super.onBackPressed();
-              }
-
-              @Override
-              public boolean dispatchKeyEvent(KeyEvent e) {
-                  if (app.getVisibility() == View.VISIBLE
-                          && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                      // Sağ tuş imleç modunu açmaz; odak soldaki uygulama tuşlarında kalır.
-                      return true;
-                  }
-                  return super.dispatchKeyEvent(e);
-              }
-
-              void enterCursor() {
-                  cm = true;
-                  if (cx == 0 && cy == 0) {
-                      cx = webBox.getWidth() / 2f;
-                      cy = webBox.getHeight() / 2f;
-                  }
-                  place();
-                  cursor.setVisibility(View.VISIBLE);
-                  webBox.requestFocus();
-              }
-
-              void exitCursor() {
-                  cm = false;
-                  cursor.setVisibility(View.GONE);
-                  bar.getChildAt(2).requestFocus();
-              }
-
-              void place() {
-                  cursor.setX(cx - dp(12));
-                  cursor.setY(cy - dp(12));
-              }
-
-              void move(int k, int rc) {
-                  int st = dp(13) + Math.min(rc, 15) * dp(3);
-                  int w = webBox.getWidth(), h = webBox.getHeight();
-                  if (k == KeyEvent.KEYCODE_DPAD_LEFT) {
-                      if (cx <= 0) { if (rc == 0) exitCursor(); return; }
-                      cx = Math.max(0, cx - st);
-                  } else if (k == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                      cx = Math.min(w, cx + st);
-                  } else if (k == KeyEvent.KEYCODE_DPAD_UP) {
-                      if (cy <= 0) { scroll(-1, 0.3f); return; }
-                      cy = Math.max(0, cy - st);
-                  } else {
-                      if (cy >= h) { scroll(1, 0.3f); return; }
-                      cy = Math.min(h, cy + st);
-                  }
-                  place();
-              }
-
-              void click() {
-                  final float x = cx, y = cy;
-                  long t = SystemClock.uptimeMillis();
-                  MotionEvent d = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
-                  web.dispatchTouchEvent(d);
-                  d.recycle();
-                  web.postDelayed(() -> {
-                      long t2 = SystemClock.uptimeMillis();
-                      MotionEvent u = MotionEvent.obtain(t, t2, MotionEvent.ACTION_UP, x, y, 0);
-                      web.dispatchTouchEvent(u);
-                      u.recycle();
-                  }, 70);
               }
 
               void scroll(int d, float f) {
@@ -573,6 +608,7 @@ jobs:
               }
 
               void mic(boolean auto) {
+                  stopTts();
                   autoMode = auto;
                   if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                       requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
@@ -638,11 +674,14 @@ jobs:
               void send(String t) {
                   t = t.trim();
                   if (t.isEmpty()) return;
+                  stopTts();
                   if (cur == 0 && !gStarted) {
                       gStarted = true;
                       web.loadUrl(U[0] + "&q=" + Uri.encode(t));
+                      watchAnswer(t, false);
                       return;
                   }
+                  web.evaluateJavascript(CAP, null);
                   web.evaluateJavascript("(function(t){"
                       + "var c=[].slice.call(document.querySelectorAll('textarea,[contenteditable=\"true\"],input[type=text],input[type=search]')).filter(function(x){return x.getClientRects().length>0&&x.getBoundingClientRect().width>50;});"
                       + "var e=c[c.length-1];if(!e)return;e.focus();"
@@ -652,6 +691,106 @@ jobs:
                       + "for(var i=0;i<7&&p&&!b;i++){p=p.parentElement;if(p)b=p.querySelector('button[type=submit],[aria-label*=\"Send\" i],[aria-label*=\"Submit\" i],[aria-label*=\"Gönder\" i]');}"
                       + "if(b)b.click();else{['keydown','keypress','keyup'].forEach(function(n){e.dispatchEvent(new KeyboardEvent(n,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});}"
                       + "},400);})(" + JSONObject.quote(t) + ")", null);
+                  watchAnswer(t, true);
+              }
+
+              // ---- Sesli okuma: TV'nin yerel TTS motoru (Google TTS vb.) ----
+              void initTts(final String eng) {
+                  TextToSpeech.OnInitListener l = st -> {
+                      if (isDestroyed()) return;
+                      ttsOk = false;
+                      if (st == TextToSpeech.SUCCESS && tts != null) {
+                          int r = tts.setLanguage(new Locale("tr", "TR"));
+                          ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                      }
+                      if (!ttsOk && eng == null) {
+                          if (tts != null) tts.shutdown();
+                          tts = null;
+                          initTts("com.google.android.tts");
+                      }
+                  };
+                  tts = eng == null ? new TextToSpeech(this, l) : new TextToSpeech(this, l, eng);
+              }
+
+              void stopTts() {
+                  ttsGen++;
+                  if (tts != null) tts.stop();
+              }
+
+              String unq(String v) {
+                  try {
+                      Object o = new JSONTokener(v).nextValue();
+                      return o instanceof String ? (String) o : "";
+                  } catch (Exception e) {
+                      return "";
+                  }
+              }
+
+              int ttsN = 0;
+              static final java.util.regex.Pattern SENT = java.util.regex.Pattern.compile("[.!?:;]+[\"')\\]]*\\s|\\n");
+
+              // Soru gonderilince sayfadaki YENI yapay zeka metnini izler, yazildikca cumle cumle okur
+              void watchAnswer(final String q, boolean useBase) {
+                  if (pf.getInt("tts", 0) != 1) return;
+                  final int gen = ++ttsGen;
+                  final long t0 = SystemClock.uptimeMillis();
+                  final String js = POLL + JSONObject.quote(q) + "," + useBase + ")";
+                  final String[] last = {""};
+                  final int[] c = {0, 0};
+                  final long[] busy = {0};
+                  final boolean[] fin = {false};
+                  web.postDelayed(new Runnable() {
+                      public void run() {
+                          if (gen != ttsGen || fin[0] || web == null) return;
+                          web.postDelayed(this, 300);
+                          long now = SystemClock.uptimeMillis();
+                          if (busy[0] != 0 && now - busy[0] < 2500) return;
+                          busy[0] = now;
+                          web.evaluateJavascript(js, v -> {
+                              busy[0] = 0;
+                              if (gen != ttsGen || fin[0]) return;
+                              String s = unq(v);
+                              if (s.equals(last[0])) c[0]++; else c[0] = 0;
+                              last[0] = s;
+                              int total = 0;
+                              for (int i = 0; i < s.length(); i++) if (Character.isLetterOrDigit(s.charAt(i))) total++;
+                              if (c[1] > total) c[1] = total;
+                              int from = 0, cnt = 0;
+                              while (from < s.length() && cnt < c[1]) {
+                                  if (Character.isLetterOrDigit(s.charAt(from))) cnt++;
+                                  from++;
+                              }
+                              while (from < s.length() && !Character.isLetterOrDigit(s.charAt(from))) from++;
+                              String pend = s.substring(from);
+                              int cut = 0;
+                              java.util.regex.Matcher m = SENT.matcher(pend);
+                              while (m.find()) cut = m.end();
+                              if (cut == 0 && c[1] == 0 && pend.length() >= 70) cut = pend.lastIndexOf(' ') + 1;
+                              if (c[0] >= 3 && !pend.trim().isEmpty()) cut = pend.length();
+                              if (cut > 0) {
+                                  String chunk = pend.substring(0, cut);
+                                  for (int i = 0; i < chunk.length(); i++) if (Character.isLetterOrDigit(chunk.charAt(i))) c[1]++;
+                                  if (!speakChunk(chunk)) { fin[0] = true; return; }
+                              }
+                              long el = SystemClock.uptimeMillis() - t0;
+                              boolean idle = pend.substring(cut).trim().isEmpty();
+                              if (el > 180000 || (c[1] == 0 && el > 60000) || (c[1] > 0 && idle && c[0] >= 15)) fin[0] = true;
+                          });
+                      }
+                  }, 300);
+              }
+
+              boolean speakChunk(String raw) {
+                  if (tts == null || !ttsOk) {
+                      Toast.makeText(this, "Sesli okuma için TV'de Türkçe ses motoru bulunamadı", Toast.LENGTH_LONG).show();
+                      return false;
+                  }
+                  String s = raw.replaceAll("https?://\\S+", " ").replaceAll("\\[\\d+\\]", " ")
+                      .replaceAll("[*#`_>|~\\[\\]]+", " ").replaceAll("\\s+", " ").trim();
+                  if (!s.matches(".*[\\p{L}\\p{N}].*")) return true;
+                  for (int i = 0; i < s.length(); i += 3500)
+                      tts.speak(s.substring(i, Math.min(s.length(), i + 3500)), TextToSpeech.QUEUE_ADD, null, "ai" + (ttsN++));
+                  return true;
               }
           }
           EOF_6
@@ -659,14 +798,6 @@ jobs:
           cat > app/src/main/res/drawable/ic_home.xml <<'EOF_7'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z"/></vector>
           EOF_7
-          mkdir -p "$(dirname app/src/main/res/drawable/ic_up.xml)"
-          cat > app/src/main/res/drawable/ic_up.xml <<'EOF_8'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M7.41,15.41L12,10.83l4.59,4.58L18,14l-6,-6 -6,6z"/></vector>
-          EOF_8
-          mkdir -p "$(dirname app/src/main/res/drawable/ic_down.xml)"
-          cat > app/src/main/res/drawable/ic_down.xml <<'EOF_9'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M7.41,8.59L12,13.17l4.59,-4.58L18,10l-6,6 -6,-6z"/></vector>
-          EOF_9
           mkdir -p "$(dirname app/src/main/res/drawable/ic_mic.xml)"
           cat > app/src/main/res/drawable/ic_mic.xml <<'EOF_10'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"/></vector>
