@@ -665,10 +665,16 @@ jobs:
               void ask(String t) {
                   final EditText e = new EditText(this);
                   e.setText(t);
-                  new AlertDialog.Builder(this).setTitle("Sorunuz").setView(e)
+                  final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Sorunuz").setView(e)
                       .setPositiveButton("Gönder", (d, w) -> send(e.getText().toString()))
                       .setNeutralButton("Tekrar konuş", (d, w) -> mic(false))
-                      .setNegativeButton("İptal", null).show();
+                      .create();
+                  dlg.show();
+                  e.setOnKeyListener((v, kc, ev) -> {
+                      if (kc != KeyEvent.KEYCODE_DPAD_DOWN) return false;
+                      if (ev.getAction() == KeyEvent.ACTION_DOWN) dlg.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+                      return true;
+                  });
               }
 
               void send(String t) {
