@@ -153,8 +153,9 @@ jobs:
               SharedPreferences pf;
               FrameLayout sett;
               View setBtn;
-              TextView[] rw = new TextView[4];
+              TextView[] rw = new TextView[5];
               static final String[] TN = {"Kapalı", "Açık"};
+              static final String[] SCN = {"Mikrofon", "Klavye"};
               static final String LIB = "var NRM=function(s){return (s||'').toLowerCase().replace(/[^a-z0-9çğıöşüâîû]/g,'');};\n"
                       + "var SEL=function(){var S=['[data-activeresponse=\"true\"]','[data-message-author-role=\"assistant\"]'];for(var i=0;i<S.length;i++){var n=document.querySelectorAll(S[i]);if(n.length)return n[n.length-1];}return null;};\n"
                       + "var BLK=function(root,B,nq){\n"
@@ -362,6 +363,12 @@ jobs:
                   fr.setStroke(dp(4), 0xFF3B82F6);
                   webBox.setOnFocusChangeListener((v, h) -> webBox.setForeground(h ? fr : null));
                   webBox.setOnKeyListener((v, kc, ev) -> {
+                      if (kc == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                          if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) {
+                              if (pf.getInt("sc", 0) == 0) mic(true); else ask("");
+                          }
+                          return true;
+                      }
                       if (kc != KeyEvent.KEYCODE_DPAD_UP && kc != KeyEvent.KEYCODE_DPAD_DOWN) return false;
                       if (ev.getAction() == KeyEvent.ACTION_DOWN) {
                           long now = SystemClock.uptimeMillis();
@@ -391,15 +398,15 @@ jobs:
                   LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
                   stp.bottomMargin = dp(20);
                   sc.addView(stt, stp);
-                  for (int i = 0; i < 4; i++) {
+                  for (int i = 0; i < 5; i++) {
                       final int k = i;
                       rw[i] = btn("", 20, () -> tog(k));
-                      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(520), dp(64));
-                      rp.setMargins(0, dp(8), 0, dp(8));
+                      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(520), dp(52));
+                      rp.setMargins(0, dp(5), 0, dp(5));
                       sc.addView(rw[i], rp);
                   }
-                  LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(520), dp(64));
-                  gp.setMargins(0, dp(8), 0, dp(8));
+                  LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(520), dp(52));
+                  gp.setMargins(0, dp(5), 0, dp(5));
                   sc.addView(btn("Geri", 20, () -> hideSettings()), gp);
                   sett.addView(sc, new FrameLayout.LayoutParams(-1, -1));
                   root.addView(sett, new FrameLayout.LayoutParams(-1, -1));
@@ -571,8 +578,8 @@ jobs:
               }
 
               void tog(int i) {
-                  String[] k = {"st", "bk", "fw", "tts"};
-                  int[] m = {3, 2, 2, 2};
+                  String[] k = {"st", "bk", "fw", "tts", "sc"};
+                  int[] m = {3, 2, 2, 2, 2};
                   SharedPreferences.Editor ed = pf.edit();
                   ed.putInt(k[i], (pf.getInt(k[i], 0) + 1) % m[i]);
                   if (i == 2) ed.putInt("rs", 1);
@@ -587,6 +594,7 @@ jobs:
                   rw[1].setText("Modelde geri tuşu:  " + BN[pf.getInt("bk", 0)]);
                   rw[2].setText("Pencere boyutu:  " + WN[pf.getInt("fw", 0)]);
                   rw[3].setText("Sesli okuma (yapay zeka yanıtları):  " + TN[pf.getInt("tts", 0)]);
+                  rw[4].setText("Sayfada sağ tuş kısayolu:  " + SCN[pf.getInt("sc", 0)]);
               }
 
               @Override
@@ -665,12 +673,24 @@ jobs:
               void ask(String t) {
                   final EditText e = new EditText(this);
                   e.setText(t);
+                  e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+                  e.setRawInputType(android.text.InputType.TYPE_CLASS_TEXT);
                   final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Sorunuz").setView(e)
                       .setPositiveButton("Gönder", (d, w) -> send(e.getText().toString()))
                       .setNeutralButton("Tekrar konuş", (d, w) -> mic(false))
                       .create();
+                  final Runnable go = () -> {
+                      if (e.getText().toString().trim().isEmpty()) return;
+                      send(e.getText().toString());
+                      dlg.dismiss();
+                  };
+                  e.setOnEditorActionListener((tv, id, ev) -> { go.run(); return true; });
                   dlg.show();
                   e.setOnKeyListener((v, kc, ev) -> {
+                      if (kc == KeyEvent.KEYCODE_ENTER || kc == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                          if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) go.run();
+                          return true;
+                      }
                       if (kc != KeyEvent.KEYCODE_DPAD_DOWN) return false;
                       if (ev.getAction() == KeyEvent.ACTION_DOWN) dlg.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
                       return true;
